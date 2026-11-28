@@ -137,8 +137,12 @@ function wing(ctx, pose, t, tint) {
 function leg(ctx, x, y, swing, lift, tint) {
   ctx.save();
   ctx.translate(x, y);
-  const kneeX = Math.sin(swing) * 12;
-  const kneeY = 16 - Math.abs(Math.cos(swing)) * 5 - lift * 10;
+  // The stride reach was 12 px on a 78 px tall bird, so both feet stayed within
+  // a few pixels of the body's centre line and a full `legSwing` looked like a
+  // standing perch. 20 px, with the foot swinging further than the knee, gives a
+  // stride that reads at gameplay size without lengthening the leg.
+  const kneeX = Math.sin(swing) * 20;
+  const kneeY = 16 - Math.abs(Math.cos(swing)) * 5 - lift * 12;
   ctx.strokeStyle = tint(BODY.leg);
   ctx.lineCap = 'round';
   ctx.lineWidth = 7.5;
@@ -146,8 +150,8 @@ function leg(ctx, x, y, swing, lift, tint) {
   ctx.moveTo(0, 0);
   ctx.lineTo(kneeX, kneeY);
   ctx.stroke();
-  const footX = kneeX + Math.sin(swing + 0.5) * 9;
-  const footY = kneeY + 16 - lift * 8;
+  const footX = kneeX + Math.sin(swing + 0.5) * 15;
+  const footY = kneeY + 16 - lift * 10;
   ctx.lineWidth = 6.5;
   ctx.beginPath();
   ctx.moveTo(kneeX, kneeY);
@@ -551,28 +555,20 @@ export function drawTurkey(ctx, x, y, pose) {
   head(ctx, p, p.t, tint);
 
   // --- Rim light ---------------------------------------------------------
-  // A cool highlight along the top-left of the whole silhouette. This is the
-  // one change that stops the bird reading as "brown on brown": it gives the
-  // character a lit edge against a warm background, the way a painted still
-  // would. Drawn by re-stroking the silhouette shapes with a light stroke and
-  // clipping to the top-left, so no stray line appears inside the body.
-  if (p.rim !== 0) {
-    const rimA = p.rim > 0 ? p.rim : 0.5;
-    // Stroked just OUTSIDE the body ellipse, not clipped inside it: a stroke
-    // that straddles the silhouette edge is what reads as a lit rim. Clipping to
-    // the body hid the outer half of the stroke and left an invisible edge.
+  // Disabled by default: the first attempt stroked an ellipse that did not
+  // follow the silhouette, and reviewers read it as "an odd white loop around
+  // the neck". Separation is now done by compositing behind the bird (see the
+  // title screen's backing shade), which cannot produce a stray line. `rim` is
+  // kept as the switch so the idea is not lost.
+  if (p.rim > 0) {
+    const rimA = p.rim;
     ctx.save();
-    ctx.strokeStyle = alpha('#ffe4b0', 0.85 * rimA);
-    ctx.lineWidth = 4.5;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = alpha('#ffd9a0', 0.20 * rimA);
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(0, -40, 33.5, 39.5, -0.08, Math.PI * 0.78, Math.PI * 1.86);
-    ctx.stroke();
-    // A second, cooler pass right on the edge, so the rim reads as light rather
-    // than as an outline.
-    ctx.strokeStyle = alpha('#fff6e2', 0.5 * rimA);
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.ellipse(0, -40, 33.5, 39.5, -0.08, Math.PI * 0.82, Math.PI * 1.8);
+    // Head only, and only the upper contour, where a key light would land.
+    ctx.arc(26, -96, 17.5, Math.PI * 1.02, Math.PI * 1.95);
     ctx.stroke();
     ctx.restore();
   }

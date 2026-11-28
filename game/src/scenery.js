@@ -1,7 +1,4 @@
-// Scenery: four parallax worlds drawn from paths. Each world supplies a sky, a
-// sun or moon, three depth layers of landscape, a ground band and drifting
-// weather. Layers scroll at different rates and are scattered from a hash of the
-// tile index, so a layer repeats exactly and never shimmers.
+// Scenery: four parallax worlds drawn from paths.
 import { TAU, alpha, clamp, mix, hash2, smoothstep } from './util.js';
 import { VIEW, STAGE } from './config.js';
 
@@ -109,13 +106,7 @@ function pineRidge(ctx, offset, period, baseY, height, colour, seed) {
 function drawFarm(ctx, layer, offset, t, stage) {
   if (layer === 'far') {
     celestial(ctx, W * 0.78, 128, 46, '#fff3c9', '#ffd477', false);
-    // Clouds sit at y=34, not 130 and not 72. Measured against the real render:
-    // at y=72 the cloud band still occupied y=62-129, and the title wordmark's
-    // cap area starts at y=93 — so a 36 px overlap remained and a pale cluster
-    // showed through "BBLE &". At y=34 the band tops out around y=10-80, clear
-    // of the wordmark's 93, while still filling the sky behind it.
-    // A ?noclouds=1 flag exists only so a test can diff the sky with and
-    // without them; the game itself never sets it.
+// Clouds sit at y=34, not 130 and not 72.
     if (typeof window === 'undefined' || !window.__NOCLOUDS) {
       clouds(ctx, offset, 34, 0.22, '#fff0c8', 3);
     }

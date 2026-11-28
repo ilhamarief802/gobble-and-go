@@ -1,10 +1,4 @@
-// Sound: every effect and both music beds are synthesized in the browser with
-// the Web Audio API — no audio files, nothing to download, and the whole
-// soundtrack is a few hundred lines of nodes and envelopes.
-//
-// The mixer keeps a master gain, a music bus and an effects bus, so the pause
-// menu's two sliders do something real. Nothing starts until the first user
-// gesture, which browsers require.
+// Sound: every effect and both music beds are synthesized in the browser with the Web Audio API — no audio files, nothing to download, and the whole soundtrack is a few hundred lines of nodes and envelopes.
 
 const NOTE = (name) => {
   // 'A4' → 440. Covers the four octaves this soundtrack uses.

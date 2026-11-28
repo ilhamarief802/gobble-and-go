@@ -1,7 +1,4 @@
-// Props: the hazards and pickups, each drawn from paths. Every prop keeps its
-// own palette and silhouette so a player learns them in one glance — the oven
-// is a squat dark block with a glowing mouth, the knife is a bright vertical
-// wedge, the barrel is banded wood.
+// Props: the hazards and pickups, each drawn from paths.
 import { TAU, alpha, mix } from './util.js';
 
 const P = {

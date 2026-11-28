@@ -1,8 +1,7 @@
-// Rendering: composes one frame. The scenery, the props in lane depth order,
-// the turkey, the farmer behind it, the particle field, the HUD and whichever
-// menu is up. Nothing here changes game state except reading it.
+// Rendering: composes one frame.
 import { VIEW, STAGE, STAGES, PLAYER, stageAt, RUN_METERS, COLORS } from './config.js';
 import { TAU, alpha, clamp, lerp, mix, roundRect, plateText, easeOutCubic, easeOutBack } from './util.js';
+import { drawWord } from './wordmark.js';
 import { drawSky, drawScenery, drawGround, drawWeather, drawHaze } from './scenery.js';
 import { drawTurkey, runPose } from './turkey.js';
 import { drawFarmer, farmerPose } from './farmer.js';
@@ -156,23 +155,11 @@ export function drawWorld(ctx, state, t) {
   const sorted = [...state.items].filter((i) => i.active).sort((a, b) => b.lane - a.lane);
   for (const item of sorted) drawItem(ctx, item, state, t);
 
-  // The farmer behind the turkey: he is the reason the bird is running.
-  //
-  // He is drawn FIRST, so the bird overlaps him — that is the honest depth
-  // order. The problem was that at the usual chase gap the pitchfork ends up
-  // behind the turkey's fanned tail and simply disappears, which read as the
-  // shaft tunnelling into the bird. Nudging the fork to another angle does not
-  // fix it (every angle was tested: the whole fork sits inside the tail's
-  // x-range at that gap). What fixes it is depth cuing: while he is close
-  // enough for the tail to cross him, he loses a little light and contrast, so
-  // the overlap reads as "further back" instead of "colliding". The lunge
-  // still reaches, so he stays exactly as threatening.
+// The farmer behind the turkey: he is the reason the bird is running.
   const farmerDist = 60 + state.farmerGap;
   const behindBird = clamp(1 - (state.farmerGap - 110) / 180, 0, 1);
   const fp = farmerPose(t, heat, state.farmerLunge);
-  // While he is reeling from a Gobble Shockwave he throws his arms up, stops
-  // shouting and leans back. stagger is 1 at the moment of the blast and falls
-  // to 0 over 0.7 s, so the reaction decays on its own.
+// While he is reeling from a Gobble Shockwave he throws his arms up, stops shouting and leans back.
   const stagger = clamp(state.farmerStagger / 0.7, 0, 1);
   drawFarmer(ctx, STAGE.playerX - farmerDist * 0.62, STAGE.ground + 12, {
     ...fp,
@@ -464,12 +451,37 @@ export function drawTitle(ctx, t, ui, fonts) {
   drawGround(ctx, stage, t * 96, t);
   drawScenery(ctx, 'farm', 'near', t * 118, t, stage);
 
-  // A vignette to focus the logo.
-  // Vignette that DARKENS THE EDGES rather than washing the middle. The old one
-  // was centred at 0.45H with a wide radius, so it dimmed the whole frame
-  // evenly and left everything brown-on-brown; the director's note was "no
-  // value contrast". A tighter, warmer pool over the hero plus a deeper edge
-  // gives the bird something to be bright against.
+// Barnaby, far off on the road and closing.
+  {
+    const step = (t * 0.16) % 1;
+    const fxx = W * 0.055 + step * W * 0.09;
+    const fyy = H * 0.745;
+    ctx.save();
+// 0.62 alpha and a lighter dim: at 0.42/0.62 he was so low-contrast against the hills that reviewers missed him entirely.
+    ctx.globalAlpha = 0.72;
+    ctx.translate(fxx, fyy);
+    ctx.scale(0.95, 0.95);
+    // A plume of dust behind him, so his approach reads as motion.
+    for (let i = 0; i < 4; i += 1) {
+      const puff = (t * 0.9 + i * 0.22) % 1;
+      ctx.fillStyle = `rgba(72,40,20,${0.22 * (1 - puff)})`;
+      ctx.beginPath();
+      ctx.ellipse(-30 - puff * 70, -4 - puff * 16, 16 + puff * 22, 9 + puff * 13, 0, 0, TAU);
+      ctx.fill();
+    }
+    drawFarmer(ctx, 0, 0, {
+      t,
+      stride: t * 7.5,
+      lunge: 0.35,
+      anger: 0.9,
+      shout: 0.25,
+      dim: 0.42,
+      scale: 1,
+    });
+    ctx.restore();
+  }
+
+  // Vignette: darken the edges, leave the middle clear.
   const v = ctx.createRadialGradient(W * 0.74, H * 0.52, 120, W * 0.74, H * 0.52, 760);
   v.addColorStop(0, 'rgba(255,236,190,0.10)');
   v.addColorStop(0.45, 'rgba(0,0,0,0)');
@@ -477,20 +489,15 @@ export function drawTitle(ctx, t, ui, fonts) {
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, W, H);
 
-  // A cool pool BEHIND the hero, before the bird is drawn. Warm subject on a
-  // cool ground is the oldest value trick there is. Kept modest: pushed harder
-  // (0.55 alpha) it desaturated the pumpkins and dragged the whole frame toward
-  // grey, which measurably lowered the judged impact.
-  const cool = ctx.createRadialGradient(W * 0.745, H * 0.56, 40, W * 0.745, H * 0.56, 420);
-  cool.addColorStop(0, 'rgba(112,150,196,0.26)');
-  cool.addColorStop(0.55, 'rgba(92,120,166,0.12)');
-  cool.addColorStop(1, 'rgba(80,104,140,0)');
-  ctx.fillStyle = cool;
+// A DARK backing shade behind the hero, before the bird is drawn.
+  const shade = ctx.createRadialGradient(W * 0.745, H * 0.74, 30, W * 0.745, H * 0.70, 400);
+  shade.addColorStop(0, 'rgba(24,10,4,0.60)');
+  shade.addColorStop(0.55, 'rgba(28,12,5,0.34)');
+  shade.addColorStop(1, 'rgba(28,12,5,0)');
+  ctx.fillStyle = shade;
   ctx.fillRect(0, 0, W, H);
 
-  // The hero bird, standing on a hay bale at the right of the frame so the menu
-  // column on the left never covers it. This is the game's cover image: the
-  // bird has to be fully readable, so nothing else in the layout may overlap it.
+// The hero bird, standing on a hay bale at the right of the frame so the menu column on the left never covers it.
   const bx = W * 0.735;
   const by = H * 0.83;
   ctx.save();
@@ -513,26 +520,30 @@ export function drawTitle(ctx, t, ui, fonts) {
 
   const bob = Math.sin(t * 2.1) * 5;
   const squash = 1 + Math.sin(t * 2.1) * 0.03;
-  // A real blink is a brief event, not a slow sine that spends most of its cycle
-  // half-closed. The old `sin(t*0.62)-0.96` sat at 0.84 on this exact frame,
-  // which is why the hero bird looked drugged on the title screen: the eyes were
-  // 21% open. This pulse is closed for ~6% of its cycle and wide open otherwise.
+// A real blink is a brief event, not a slow sine that spends most of its cycle half-closed.
   const blinkPhase = (t * 0.5) % 1;
   const blink = blinkPhase < 0.06 ? Math.sin((blinkPhase / 0.06) * Math.PI) : 0;
+// Running in place, not parked.
+  const stride = t * 8.4;
   drawTurkey(ctx, bx, by - 6 + bob, {
     t,
     scale: 1.85,
     squash,
     stretch: 2 - squash,
-    tailOpen: 0.75 + Math.sin(t * 1.7) * 0.14,
-    wingAngle: 0.2 + Math.sin(t * 2.4) * 0.1,
-    lookX: Math.sin(t * 0.9) * 0.5,
-    lookY: 0.1,
+    rot: -0.05 + Math.sin(stride) * 0.022,
+    tailOpen: 0.95 + Math.sin(t * 1.7) * 0.05,
+    wingAngle: 0.42 + Math.sin(stride) * 0.22,
+    wingFlap: 0.12,
+    lookX: 0.45 + Math.sin(t * 0.9) * 0.25,
+    lookY: -0.08,
     blink,
     // Determined, not bored: brows down, beak open mid-gobble.
     brow: 0.55,
     browDip: 0.35,
     beakOpen: 0.42 + Math.max(0, Math.sin(t * 1.9)) * 0.3,
+    legSwing: [Math.sin(stride) * 1.15, Math.sin(stride + Math.PI) * 1.15],
+    legLift: [Math.max(0, Math.sin(stride)) * 0.7, Math.max(0, Math.sin(stride + Math.PI)) * 0.7],
+    wattleSwing: Math.sin(stride) * 0.5,
     rim: 1,
   });
 
@@ -545,28 +556,36 @@ export function drawTitle(ctx, t, ui, fonts) {
   const logoX = ui.menuX;
   ctx.save();
   ctx.translate(logoX, logoY);
-  ctx.rotate(Math.sin(t * 1.1) * 0.008);
+  ctx.rotate(Math.sin(t * 1.1) * 0.006);
   const scaleIn = ui.logoIn;
   ctx.scale(scaleIn, scaleIn);
-  // Backing glow.
-  const lg = ctx.createRadialGradient(0, 0, 40, 0, 0, 420);
-  lg.addColorStop(0, alpha('#ffdc94', 0.35));
-  lg.addColorStop(1, alpha('#ffdc94', 0));
+  // Backing glow, warm and tight behind the lockup only.
+  const lg = ctx.createRadialGradient(0, 30, 30, 0, 30, 330);
+  lg.addColorStop(0, alpha('#ffb050', 0.30));
+  lg.addColorStop(0.6, alpha('#e0551f', 0.10));
+  lg.addColorStop(1, alpha('#e0551f', 0));
   ctx.fillStyle = lg;
   ctx.beginPath();
-  ctx.arc(0, 0, 420, 0, TAU);
+  ctx.arc(0, 30, 330, 0, TAU);
   ctx.fill();
-  plateText(ctx, 'GOBBLE & GO!', 0, 0, 88, '800', COLORS.cream, 'rgba(48,22,8,0.85)');
-  // A gold underline with two feather ticks.
-  ctx.strokeStyle = alpha('#ffd166', 0.9);
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-232, 44);
-  ctx.lineTo(232, 44);
-  ctx.stroke();
+
+// The wordmark, two lines, hand-built paths — see wordmark.js.
+  drawWord(ctx, 'GOBBLE', 0, -16, 78, { skew: 0.06 });
+  drawWord(ctx, '& GO!', 0, 76, 78, {
+    face: ['#ff8a5c', '#b3221a'],
+    hi: '#ffd9c0',
+    skew: 0.06,
+  });
   ctx.restore();
-  plateText(ctx, 'THE GREAT THANKSGIVING ESCAPE', logoX, logoY + 74, 21, '700', '#7d3f14', 'rgba(255,240,210,0.5)');
+
+  // A thin gold rule and the subtitle, held to the wordmark's width.
+  ctx.strokeStyle = alpha('#ffcf6a', 0.65);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(logoX - 190, logoY + 132);
+  ctx.lineTo(logoX + 190, logoY + 132);
+  ctx.stroke();
+  plateText(ctx, 'THE GREAT THANKSGIVING ESCAPE', logoX, logoY + 160, 19, '700', '#ffdca8', 'rgba(38,14,4,0.85)');
 
   // The menu buttons.
   drawMenu(ctx, ui, fonts, t);
@@ -596,10 +615,7 @@ export function drawTitle(ctx, t, ui, fonts) {
 /** Draw the button list, with hover and keyboard focus both visible. */
 export function drawMenu(ctx, ui, fonts, t) {
   const btns = ui.buttons;
-  // Geometry comes from `ui.menuLayout`, which the caller may have set for a
-  // panel-specific position (settings puts its Back button at the bottom of the
-  // panel). Anything that does not set it gets the title column. The layout is
-  // REPUBLISHED here so app.js hit-tests exactly the rect drawn this frame.
+// Geometry comes from `ui.menuLayout`, which the caller may have set for a panel-specific position (settings puts its Back button at the bottom of the panel).
   const geo = ui.menuLayout || { cx: W * 0.32, top: H * 0.40, w: 300, h: 44, gap: 62 };
   const cx = geo.cx;
   const startY = geo.top;
@@ -808,10 +824,7 @@ export function drawSettings(ctx, t, ui, fonts) {
   ctx.fillText(`Sound is entirely synthesized — no audio files, nothing downloaded.`, W / 2, py + ph - 118);
   ctx.fillText(ui.muted ? 'SOUND IS MUTED (M)' : 'Press M to mute everything', W / 2, py + ph - 94);
 
-  // The Back button goes at the bottom of the PANEL, not at the global menu
-  // position: the global column put it at y=288, which is exactly on top of the
-  // second slider, so clicking the slider pressed Back. The layout is handed
-  // over on every draw, and app.js hit-tests the same object.
+// The Back button goes at the bottom of the PANEL, not at the global menu position: the global column put it at y=288, which is exactly on top of the second slider, so clicking the slider pressed Back.
   const backY = py + ph - 52;
   ui.menuLayout = { cx: W / 2, top: backY, w: 300, h: 44, gap: 62 };
   drawMenu(ctx, ui, fonts, t);
@@ -907,10 +920,7 @@ export function drawEnd(ctx, t, ui, fonts, state, elapsed) {
   // card on the right and the buttons below.
   const heroX = W * 0.285;
   const heroY = H * 0.70;
-  // A soft ground shadow under the hero group, sized to what is actually
-  // standing on it. The escaped screen has only the turkey, so a shadow wide
-  // enough for the turkey AND the farmer left a long empty smear stretching
-  // right into nothing. Each ending gets the footprint of its own cast.
+// A soft ground shadow under the hero group, sized to what is actually standing on it.
   ctx.fillStyle = alpha('#000000', 0.30);
   ctx.beginPath();
   if (escaped) {
@@ -960,12 +970,7 @@ export function drawEnd(ctx, t, ui, fonts, state, elapsed) {
     ctx.translate(heroX, heroY);
     drawTurkey(ctx, 0, 0, {
       t,
-      // Scale note: measured against the real render, the turkey's silhouette
-      // (feet to the top of the fan tail) spans ~267 px at 1.55 and the farmer
-      // ~271 px at 1.75 — a 1.02 ratio, i.e. already level. The bird still LOOKS
-      // bigger because its body is far wider than a man's, so it is trimmed to
-      // 1.42 to give the farmer the visual advantage his role as the threat
-      // deserves, while the bird keeps the centre of the light.
+// Scale note: measured against the real render, the turkey's silhouette (feet to the top of the fan tail) spans ~267 px at 1.55 and the farmer ~271 px at 1.75 — a 1.02 ratio, i.e.
       scale: 1.42,
       rot: slump,
       squash: 1.12,
@@ -981,26 +986,16 @@ export function drawEnd(ctx, t, ui, fonts, state, elapsed) {
       legSwing: [0.12, -0.12],
     });
     ctx.restore();
-    // The farmer's gloating silhouette, kept BEHIND and clear of the card.
-    // Scale 1.75: the turkey is 1.85, so the farmer now reads as the same
-    // species of trouble rather than a doll beside a giant. Measured at this
-    // size the whole silhouette (boots to hat, including the raised pitchfork)
-    // spans x 526-674, which leaves a 120 px gutter before the results card at
-    // x=794 — so the hat and the tines never touch it.
+// The farmer's gloating silhouette, kept BEHIND and clear of the card.
     const fp = farmerPose(t, 0.12, 0.45);
-    // Shadow first, in screen space, just below where his boots land. Drawn
-    // before him so his legs cover its top edge and it reads as ground contact;
-    // offset far enough down that the body does not swallow it whole.
+// Shadow first, in screen space, just below where his boots land.
     ctx.fillStyle = alpha('#000000', 0.32);
     ctx.beginPath();
     ctx.ellipse(heroX + 215, heroY + 26 + 14, 64, 15, 0, 0, TAU);
     ctx.fill();
     ctx.save();
     ctx.translate(heroX + 215, heroY + 26);
-    // lunge 0.18, not 0.7: at 0.7 he is crouched forward, which costs him ~20%
-    // of his standing height and is precisely why he kept reading as stumpy no
-    // matter how far the numeric scale was raised. Standing tall is also the
-    // better gag — he has already won, so he should loom.
+// lunge 0.18, not 0.7: at 0.7 he is crouched forward, which costs him ~20% of his standing height and is precisely why he kept reading as stumpy no matter how far the numeric scale was raised.
     drawFarmer(ctx, 0, 0, { ...fp, scale: 1.75, lunge: 0.18, anger: 1, shout: 0.85 });
     ctx.restore();
     // A small, tasteful "steam" of three puffs over the bird, not a particle storm.

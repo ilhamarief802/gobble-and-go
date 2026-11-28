@@ -54,15 +54,9 @@ export function drawParticles(ctx, particles) {
  * The Gobble Shockwave: the game's signature effect, and the one piece of
  * feedback a player will remember.
  *
- * It is built from layers that peak at different moments, so it reads as one
- * burst of force rather than an expanding circle:
- *   1. an impact flash at the bird's beak            (0 – 0.12 s)
- *   2. three gold rings leaving at staggered speeds  (0 – 0.5 s)
- *   3. a soft warm bloom that outlives the rings     (0 – 0.55 s)
- *   4. a ground shock-line that races along the lane (0 – 0.4 s)
- * Everything is additive-ish alpha over the scene and fades to nothing, so the
- * hazards behind it stay readable throughout — the effect must never cost the
- * player a life.
+ * Layered so it reads as one burst of force: a beak flash, staggered rings, a
+ * trailing bloom and a ground shock-line. Alpha only, so hazards stay readable
+ * through it — the effect must never cost the player a life.
  */
 export function drawShockwave(ctx, state) {
   if (state.shockActive <= 0) return;

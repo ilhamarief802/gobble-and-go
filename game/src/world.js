@@ -145,11 +145,8 @@ export function useShockwave(state) {
   // The three rings leave at slightly different speeds so the wave reads as a
   // body of force rather than one expanding circle. Ages are in seconds.
   //
-  // TWO rings, not three. Each ring costs a full large-radius radial-gradient
-  // fill, and measured in headless software rendering three of them plus the
-  // bloom added ~21 ms to a ~44 ms frame. A third ring at 0.72 reach was almost
-  // entirely hidden behind the other two, so dropping it keeps the look and
-  // takes the frame back.
+  // Two rings: a third was hidden behind the others and cost a full gradient
+  // fill per frame for no visible gain.
   state.shockRings = [
     { age: 0, delay: 0, reach: 1.0 },
     { age: 0, delay: 0.09, reach: 0.82 },

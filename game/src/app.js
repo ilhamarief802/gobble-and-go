@@ -57,8 +57,10 @@ const MENU = {
   gap: 62,
   /** Centre x of the button column. */
   cx: VIEW.width * 0.32,
-  /** Centre y of the first button. */
-  top: VIEW.height * 0.40,
+  // Centre y of the first button. Lower than the old 0.40 because the two-line
+  // wordmark now occupies the top third: the menu sits under the subtitle
+  // instead of colliding with it.
+  top: VIEW.height * 0.53,
 };
 
 /** The hit box for button `index` on the CURRENT screen, matching what is drawn. */
