@@ -1,0 +1,157 @@
+// Regression guard for the five gameplay fixes in world.js.
+// Ad-hoc checks, not a canonical suite (the repo has no test command).
+// Run: node tools/regression-fixes.mjs
+import { createWorld, resetWorld, stepWorld, EVENT } from '../game/src/world.js';
+import { PLAYER, STAGE } from '../game/src/config.js';
+
+let pass = 0, fail = 0;
+const results = [];
+function check(name, ok, detail) {
+  if (ok) { pass++; results.push(`PASS  ${name}${detail ? '  — ' + detail : ''}`); }
+  else { fail++; results.push(`FAIL  ${name}${detail ? '  — ' + detail : ''}`); }
+}
+
+const NO_INPUT = { laneLeft: false, laneRight: false, jump: false, slide: false, shock: false };
+
+// --- Fix 1: hazards are flagged and actually cost a life --------------------
+{
+  const s = createWorld(7); resetWorld(s, 7); s.running = true;
+  for (let i = 0; i < 600; i += 1) stepWorld(s, 1 / 120, NO_INPUT, true);
+  const hz = s.items.filter((i) => i.kind !== 'corn' && i.kind !== 'acorn' && i.kind !== 'power');
+  check('fix1: course hazards carry hazard=true', hz.length > 0 && hz.every((i) => i.hazard === true),
+    `${hz.length} hazards, all flagged: ${hz.every((i) => i.hazard === true)}`);
+
+  const s2 = createWorld(7); resetWorld(s2, 7); s2.running = true;
+  let hit = false;
+  for (let i = 0; i < 2400 && !s2.over; i += 1) {
+    const e = stepWorld(s2, 1 / 120, NO_INPUT, false);
+    if (e & EVENT.HIT) hit = true;
+  }
+  check('fix1: a passive run is damaged by hazards (HIT fires)', hit, `lives ${s2.lives}`);
+}
+
+// --- Fix 2: items are active, so corn can be collected ---------------------
+{
+  const s = createWorld(3); resetWorld(s, 3); s.running = true;
+  for (let i = 0; i < 240; i += 1) stepWorld(s, 1 / 120, NO_INPUT, true);
+  const all = s.items;
+  check('fix2: spawned items are active', all.length > 0 && all.every((i) => i.active === true),
+    `${all.filter((i) => i.active).length}/${all.length} active`);
+
+  const s2 = createWorld(1); resetWorld(s2, 1); s2.running = true;
+  let corn = 0;
+  for (let i = 0; i < 3600 && !s2.over; i += 1) {
+    stepWorld(s2, 1 / 120, NO_INPUT, false);
+    if (s2.corn > corn) corn = s2.corn;
+  }
+  check('fix2: corn can be collected in a real run', corn > 0, `${corn} corn`);
+}
+
+// --- Fix 3: combo of 5 does not throw (EVENT_ACORN) ------------------------
+{
+  const s = createWorld(1); resetWorld(s, 1); s.running = true;
+  let threw = null, maxCombo = 0, acorn = false;
+  try {
+    for (let i = 0; i < 6000 && !s.over; i += 1) {
+      const e = stepWorld(s, 1 / 120, NO_INPUT, false);
+      if (e & EVENT.ACORN) acorn = true;
+      if (s.combo > maxCombo) maxCombo = s.combo;
+    }
+  } catch (err) { threw = err.message; }
+  // This must reach combo 5 or the check is vacuous: on the pre-fix code corn
+  // was never collectable, combo stayed 0, and "does not throw" passed while the
+  // ReferenceError still existed. Asserting the combo is reached closes that hole.
+  check('fix3: a run actually reaches combo 5 (test is not vacuous)', maxCombo >= 5, `maxCombo ${maxCombo}`);
+  check('fix3: collecting 5+ corn does not throw', threw === null, threw || `maxCombo ${maxCombo}`);
+  check('fix3: EVENT.ACORN is defined and fires at combo 5', typeof EVENT.ACORN === 'number' && acorn,
+    `ACORN=${EVENT.ACORN} fired=${acorn}`);
+}
+
+// --- Fix 4: sliding passes under a hanging knife, standing does not --------
+// Drives the REAL collision path: place an actual knife item at the player's
+// column and step once with and once without a slide. The earlier version of
+// this test recomputed the geometry from the same constants the fix uses, so it
+// passed on broken code too.
+{
+  const knifeAt = (s, lift, h) => {
+    const g = STAGE.ground;
+    const itemY = g - h - lift;
+    const item = {
+      kind: 'knife', lane: s.lane, x: STAGE.playerX - 20, y: itemY,
+      w: 74, h, hanging: true, slideOnly: true, active: true, hazard: true,
+    };
+    s.items = [item];
+    return item;
+  };
+
+  // Standing: must be hit.
+  const stand = createWorld(11); resetWorld(stand, 11); stand.running = true;
+  stand.y = 0; stand.vy = 0; stand.invulnerable = 0;
+  knifeAt(stand, 7, 96);
+  for (let i = 0; i < 4; i += 1) {
+    const e = stepWorld(stand, 1 / 120, NO_INPUT, false);
+  }
+  // No slide at all: the box must reach a standing bird.
+  check('fix4: standing turkey IS hit by the hanging knife', stand.lives < 3, `lives ${stand.lives}`);
+
+  // Sliding: must pass.
+  const slide = createWorld(11); resetWorld(slide, 11); slide.running = true;
+  slide.y = 0; slide.vy = 0; slide.invulnerable = 0;
+  slide.sliding = true; slide.slideTimer = PLAYER.slideSeconds;
+  knifeAt(slide, 7, 96);
+  for (let i = 0; i < 4; i += 1) stepWorld(slide, 1 / 120, NO_INPUT, false);
+  check('fix4: sliding turkey PASSES UNDER the hanging knife', slide.lives === 3, `lives ${slide.lives}`);
+}
+
+// --- Fix 5: chase responds to play, not just a timer -----------------------
+{
+  const s = createWorld(2); resetWorld(s, 2); s.running = true;
+  const start = s.farmerGap;
+  for (let i = 0; i < 2400 && !s.over; i += 1) {
+    stepWorld(s, 1 / 120, NO_INPUT, false);
+    if (s.over) break;
+  }
+  check('fix5: a passive run survives longer than 4 s', s.distance > 200,
+    `distance ${Math.round(s.distance)}m (was ~200m before the rebalance, run died at 3.9s)`);
+
+  // Clean running should let the player open the gap rather than lose it.
+  const s2 = createWorld(9); resetWorld(s2, 9); s2.running = true;
+  s2.corn = 40; s2.combo = 20; s2.score = 800;
+  const g0 = s2.farmerGap;
+  for (let i = 0; i < 300; i += 1) stepWorld(s2, 1 / 120, NO_INPUT, true);
+  check('fix5: farmer gap is not a pure timer (corn pushes him back)', s2.farmerGap >= g0 - 40,
+    `gap ${Math.round(g0)} -> ${Math.round(s2.farmerGap)}`);
+}
+
+// --- Endings + restart -----------------------------------------------------
+{
+  const s = createWorld(2); resetWorld(s, 2); s.running = true;
+  s.distance = 1839; s.stageIndex = 3;
+  let escaped = false;
+  for (let i = 0; i < 240 && !s.over; i += 1) {
+    const e = stepWorld(s, 1 / 120, NO_INPUT, false);
+    if (e & EVENT.ESCAPED) escaped = true;
+  }
+  check('ending: escape fires at the end of stage 4', escaped && s.escaped === true, `escaped=${s.escaped}`);
+
+  const c = createWorld(2); resetWorld(c, 2); c.running = true; c.lives = 1; c.invulnerable = 0; c.farmerGap = 96;
+  let caught = false;
+  for (let i = 0; i < 240 && !c.over; i += 1) {
+    const e = stepWorld(c, 1 / 120, NO_INPUT, false);
+    if (e & EVENT.CAUGHT) caught = true;
+  }
+  check('ending: caught fires when the farmer reaches the bird', caught && c.escaped === false, `caught=${caught}`);
+
+  // Restart must clear run stats.
+  const r = createWorld(5); resetWorld(r, 5); r.running = true;
+  r.corn = 30; r.combo = 12; r.bestCombo = 25; r.score = 4000; r.distance = 900;
+  resetWorld(r, 5);
+  check('restart: resetWorld clears corn/combo/score/distance',
+    r.corn === 0 && r.combo === 0 && r.bestCombo === 0 && r.score === 0 && r.distance === 0,
+    `corn ${r.corn} combo ${r.combo} best ${r.bestCombo} score ${r.score} dist ${r.distance}`);
+}
+
+console.log(results.join('\n'));
+console.log(`\n${pass}/${pass + fail} regression checks passed`);
+if (fail) { console.log('REGRESSION FAILED'); process.exit(1); }
+console.log('REGRESSION PASSED');

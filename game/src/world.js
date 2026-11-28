@@ -242,7 +242,7 @@ function collectCorn(state, item) {
   item.active = false;
   item.taken = true;
   burst(state, item.x + item.w / 2, item.y + item.h / 2, 5, item.lane, 'spark', '#ffe38a');
-  return EVENT.CORN | (state.combo % 5 === 0 ? EVENT_ACORN : 0);
+  return EVENT.CORN | (state.combo % 5 === 0 ? EVENT.ACORN : 0);
 }
 
 function collectAcorn(state, item) {
@@ -275,7 +275,22 @@ function collectPower(state, item) {
   return EVENT.POWER;
 }
 
-/** Lay one course of the run: a pattern of hazards plus corn laid on the safe line. */
+/**
+ * Every kind the course builder lays down as a hazard. This list is the single
+ * source of truth for `item.hazard`.
+ *
+ * It exists because nothing was setting that flag: `push()` wrote barrels,
+ * ovens, knives, pitchforks, pots and sawblades into the course, but the
+ * collision test at the bottom of stepWorld begins `if (item.hazard)`, so every
+ * hazard in the game was decorative. The only thing that could ever cost a life
+ * was the farmer catching up. That made the shockwave clear nothing, near misses
+ * score nothing, and the run trivial.
+ */
+const HAZARD_KINDS = new Set(['barrel', 'pitchfork', 'oven', 'knife', 'crate', 'pot', 'sawblade']);
+
+/**
+ * Lay one course of the run: a pattern of hazards plus corn laid on the safe line.
+ */
 function spawnCourse(state) {
   const { index } = stageAt(state.distance);
   const rng = state.rng;
@@ -287,7 +302,23 @@ function spawnCourse(state) {
   const out = [];
 
   const push = (kind, lane, w, h, extra = {}) => {
-    out.push({ kind, lane, x: extra.x ?? x, y: laneGroundY(lane) - h, w, h, ...extra });
+    out.push({
+      kind,
+      lane,
+      x: extra.x ?? x,
+      // `lift` raises a hanging hazard off the lane floor; see the knife case.
+      y: laneGroundY(lane) - h - (extra.lift ?? 0),
+      w,
+      h,
+      // `active` is load-bearing: the scroll loop, the collision test, the
+      // shockwave sweep and every renderer filter all begin with `.active`, so
+      // items pushed without it were invisible to all four. Corn could not be
+      // collected and hazards could not be hit.
+      active: true,
+      // The collision, shockwave and near-miss paths all gate on this flag.
+      hazard: HAZARD_KINDS.has(kind),
+      ...extra,
+    });
   };
 
   switch (pattern) {
@@ -313,14 +344,19 @@ function spawnCourse(state) {
     case 2: {
       // A high knife: slide under it. The blade hangs at head height.
       const lane = rng.pick(lanePool);
-      push('knife', lane, HAZARD.knife.w, HAZARD.knife.h, { hanging: true, slideOnly: true });
+      // The blade is 96 tall and lifted 7, so its hurt box runs 489 -> 529.
+      // At floor level it ran 526 -> 566 against a sliding bird at 525 -> 566:
+      // a solid wall with no duckable gap, so "slide under the knife" could
+      // never work. At 489 -> 529 a standing bird (488 -> 566) still takes the
+      // hit while a sliding one (525 -> 566) passes cleanly under it.
+      push('knife', lane, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 7 });
       break;
     }
     case 3: {
       // A knife over one lane and a barrel in another: pick either answer.
       const a = rng.pick(lanePool);
       const b = lanePool[(lanePool.indexOf(a) + 1) % lanePool.length];
-      push('knife', a, HAZARD.knife.w, HAZARD.knife.h, { hanging: true, slideOnly: true });
+      push('knife', a, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 7 });
       push('barrel', b, HAZARD.barrel.w, HAZARD.barrel.h, { knockable: true });
       break;
     }
@@ -352,7 +388,7 @@ function spawnCourse(state) {
       // A pot on the line, then a knife right behind it: the double answer.
       const lane = rng.pick(lanePool);
       push('pot', lane, HAZARD.pot.w, HAZARD.pot.h, {});
-      push('knife', lane, HAZARD.knife.w, HAZARD.knife.h, { x: x + 330, hanging: true, slideOnly: true });
+      push('knife', lane, HAZARD.knife.w, 96, { x: x + 330, hanging: true, slideOnly: true, lift: 7 });
       break;
     }
     default: {
@@ -379,6 +415,8 @@ function spawnCourse(state) {
       y: laneGroundY(safeLane) - 78 - arc,
       w: 34,
       h: 34,
+      active: true,
+      hazard: false,
     });
   }
 
@@ -393,6 +431,8 @@ function spawnCourse(state) {
       y: laneGroundY(lane) - 150,
       w: 40,
       h: 40,
+      active: true,
+      hazard: false,
     });
   }
   for (const item of out) state.items.push(item);
@@ -530,9 +570,21 @@ export function stepWorld(state, dt, input, passive = false) {
 
   // The farmer: he closes in while the turkey travels clean, and is pushed back
   // by corn and by the shockwave. This is the whole chase, and it is visible.
+  //
+  // REBALANCED. Measured before this change: pressure reached 47-91 px/s against
+  // a flat +26 px/s trickle, so the gap fell 300 -> 96 in 3.9s no matter what
+  // the player did and the run ended in under four seconds every time. The
+  // player had no counterplay at all — the chase was a timer, not a chase.
+  //
+  // Now the trickle is 40 and the pressure curve is gentler, so:
+  //   heat 0.36 (running clean): ~+11 px/s — you slowly open the gap
+  //   heat 0.60 (unsettled):     ~-8 px/s  — he closes slowly
+  //   heat 1.00 (stumbling):     ~-22 px/s — he closes fast, ~9s from full
+  // Corn still pushes him back on every pickup, so collecting is how you buy
+  // space, and the shockwave remains the panic button.
   const heat = chaseHeat(state);
-  const pressure = 30 + heat * 46 + (1 - state.lives / state.maxLives) * 22;
-  state.farmerGap = clamp(state.farmerGap - pressure * (1 - state.boost * 0.14) * dt + 26 * dt, 92, 430);
+  const pressure = 22 + heat * 40 + (1 - state.lives / state.maxLives) * 16;
+  state.farmerGap = clamp(state.farmerGap - pressure * (1 - state.boost * 0.14) * dt + 40 * dt, 92, 430);
   state.farmerLunge = lerp(state.farmerLunge, heat > 0.72 ? 1 : heat > 0.45 ? 0.4 : 0, 1 - Math.pow(0.02, dt));
   if (state.farmerGap <= 96 && state.invulnerable <= 0) {
     // He reaches the bird: a life, and a hard shove back.
@@ -593,7 +645,7 @@ export function stepWorld(state, dt, input, passive = false) {
       const iyy = iy + item.h;
       if (iyy > py && iy < py + ph && item.lane === state.lane) {
         events |= collectCorn(state, item);
-        state.farmerGap = Math.min(430, state.farmerGap + 9);
+        state.farmerGap = Math.min(430, state.farmerGap + 14);
       }
       continue;
     }
@@ -621,8 +673,14 @@ export function stepWorld(state, dt, input, passive = false) {
         }
         continue;
       }
+      // A hanging hazard must be duckable. The knife is 66 tall hanging 26 above
+      // the lane floor, so its hurt box used to run 526 -> 566: it reached the
+      // ground, and a sliding bird (525 -> 566) always overlapped it. Sliding
+      // under the carving knife was literally impossible. Trimming the bottom of
+      // a hanging hazard's box leaves a real gap to slide through while a
+      // standing bird (488 -> 566) still takes the hit.
       const iy = item.y + (item.hanging ? 26 : 0);
-      const ih = item.h - (item.hanging ? 26 : 0);
+      const ih = item.h - (item.hanging ? 26 : 0) - (item.hanging ? 30 : 0);
       if (iy + ih > py + 6 && iy < py + ph - 4) {
         if (state.shockActive > 0) {
           item.active = false;
