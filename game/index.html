@@ -3,17 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Turkey Dodge</title>
+<title>GOBBLE &amp; GO! — The Great Thanksgiving Escape</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b1a10'/%3E%3Cellipse cx='32' cy='40' rx='13' ry='15' fill='%238a5a33'/%3E%3Ccircle cx='37' cy='27' r='7' fill='%23a87b46'/%3E%3Ccircle cx='39' cy='26' r='2.6' fill='%23fffaf0'/%3E%3Ccircle cx='39.7' cy='26.4' r='1.3' fill='%231d1108'/%3E%3Cpath d='M45 29l7 2-6 3z' fill='%23f2a03a'/%3E%3Cpath d='M40 34c2 1 3 5 1 7s-4 0-3-3z' fill='%23d92f2f'/%3E%3C/svg%3E">
+<meta name="description" content="Gobble &amp; Go!: an original 2D turkey escape runner. Outrun Farmer Barnaby through the farm, the barn and the kitchen to the sunrise.">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: knife; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The whole game is one canvas on a warm autumn backdrop. Letterboxed by the
+     app so the 16:9 stage is never stretched, whatever the window does. */
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #1b120c;
+    font-family: "Trebuchet MS", "DejaVu Sans", sans-serif;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 45%, #3a2416 0%, #1b120c 62%, #120b07 100%);
+  }
+  #game {
+    display: block;
+    image-rendering: auto;
+    touch-action: none;
+    outline: none;
+    border-radius: 4px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(249, 181, 58, 0.16);
+    cursor: default;
+  }
+  /* A staged screenshot takes the whole viewport with no chrome at all. */
+  body.shot { background: #1b120c; }
+  body.shot #game { border-radius: 0; box-shadow: none; }
+  /* Read aloud, never shown: the status line a screen reader announces. */
+  #status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A one-line hint shown under the canvas only until the first key. */
+  #hint {
+    position: fixed;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    /* A dark plate behind the pale text: on the title screen the strip sat on
+       dark earth and was effectively invisible at 0.45 alpha. */
+    color: rgba(253, 242, 220, 0.92);
+    background: rgba(32, 18, 8, 0.55);
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+  }
+  body.playing #hint { opacity: 0; }
+  /* In shot mode the strip must be GONE, not fading. The capture fires ~150 ms
+     after load while the 0.6 s transition is still running, so every screenshot
+     showed a half-transparent control strip smeared over the artwork. */
+  body.shot #hint { display: none; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Turkey Dodge: move the turkey left and right to dodge falling knives and catch corn cobs"></canvas>
+<canvas id="game" width="1280" height="720" tabindex="0"
+        aria-label="Gobble and Go: a turkey runs from a farmer through a farm, a barn and a kitchen. Arrow keys change lane, up and space jump, down slides, F fires the gobble shockwave."></canvas>
 <p id="status" role="status" aria-live="polite"></p>
+<div id="hint">ARROWS MOVE · SPACE JUMP · DOWN SLIDE · F SHOCKWAVE</div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

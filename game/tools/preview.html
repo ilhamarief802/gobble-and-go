@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>art preview (development only)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b1a10; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+  // A development-only page: draws one character very large so an art defect is
+  // visible. Served from the repository, never loaded by the game itself.
+  import { drawTurkey, runPose } from '../src/turkey.js';
+  import { drawFarmer } from '../src/farmer.js';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let dpr = 1;
+
+  function size() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+  }
+  size();
+  window.addEventListener('resize', size);
+
+  function clear() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, 0, window.innerHeight);
+    g.addColorStop(0, '#3a2416');
+    g.addColorStop(1, '#1d1109');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    // Ground line.
+    ctx.fillStyle = '#5a3a20';
+    ctx.fillRect(0, window.innerHeight * 0.78, window.innerWidth, window.innerHeight * 0.22);
+  }
+
+  window.__previewTurkey = (name) => {
+    clear();
+    const cx = window.innerWidth * 0.5;
+    const gy = window.innerHeight * 0.78;
+    const t = 1.2;
+    const base = { t, scale: 1.9, squash: 1, stretch: 1, tailOpen: 0.8, wingAngle: 0.3 };
+    // The run pose comes from the GAME's own runPose(), not a hand-written
+    // stand-in. The old hardcoded `legSwing: [-0.7, 0.7]` made this preview show
+    // a walking stance while the real game showed a full stride, so the preview
+    // was testing something the player never sees.
+    const poses = {
+      idle: { ...base, tailOpen: 0.7, lookX: 0.3, blink: 0 },
+      run: { ...base, ...runPose(1.2, 0.8, false, false) },
+      jump: { ...base, tailOpen: 1, stretch: 1.18, squash: 0.87, legSwing: [0.5, 0.2] },
+      slide: { ...base, squash: 0.72, stretch: 1.25, tailOpen: 0.3, rot: 0.18 },
+      hit: { ...base, brow: 0.9, beakOpen: 0.9, tailOpen: 0.9, rot: 0.12 },
+      happy: { ...base, brow: 0.1, beakOpen: 0.6, tailOpen: 1, wingAngle: 0.8 },
+      scared: { ...base, brow: -0.9, blink: 0.2, beakOpen: 0.2, tailOpen: 0.15 },
+    };
+    // Scale is a preview-only concern, so it is applied on top of the real pose.
+    const pose = poses[name] || poses.idle;
+    drawTurkey(ctx, cx, gy, { ...pose, scale: 1.9 });
+  };
+
+  window.__previewFarmer = (name) => {
+    clear();
+    drawFarmer(ctx, window.innerWidth * 0.5, window.innerHeight * 0.78, {
+      t: 1.2, scale: 1.9, phase: 1.2, yelling: name === 'run', pitchfork: 0.5,
+    });
+  };
+
+  window.__PREVIEW_READY = true;
+</script>
+</body>
+</html>
