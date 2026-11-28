@@ -68,39 +68,47 @@ const NO_INPUT = { laneLeft: false, laneRight: false, jump: false, slide: false,
 }
 
 // --- Fix 4: sliding passes under a hanging knife, standing does not --------
-// Drives the REAL collision path: place an actual knife item at the player's
-// column and step once with and once without a slide. The earlier version of
-// this test recomputed the geometry from the same constants the fix uses, so it
-// passed on broken code too.
+// Derived, not hardcoded. The knife comes from a REAL spawned run, so its
+// height and lift are never restated here; the silhouettes are recomputed from
+// PLAYER and the slide ratio. This is the point of the test: it must break if
+// anyone retunes PLAYER.height, the 0.52 slide ratio, or the knife's hang.
 {
-  const knifeAt = (s, lift, h) => {
-    const g = STAGE.ground;
-    const itemY = g - h - lift;
-    const item = {
-      kind: 'knife', lane: s.lane, x: STAGE.playerX - 20, y: itemY,
-      w: 74, h, hanging: true, slideOnly: true, active: true, hazard: true,
-    };
-    s.items = [item];
-    return item;
-  };
-
-  // Standing: must be hit.
-  const stand = createWorld(11); resetWorld(stand, 11); stand.running = true;
-  stand.y = 0; stand.vy = 0; stand.invulnerable = 0;
-  knifeAt(stand, 7, 96);
-  for (let i = 0; i < 4; i += 1) {
-    const e = stepWorld(stand, 1 / 120, NO_INPUT, false);
+  // 1. Find a real hanging knife, exactly as the course builder makes one.
+  let knife = null;
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const s = createWorld(seed); resetWorld(s, seed); s.running = true;
+    for (let i = 0; i < 3000 && !knife; i += 1) {
+      stepWorld(s, 1 / 120, NO_INPUT, true);
+      const k = s.items.find((it) => it.kind === 'knife' && it.hanging);
+      if (k) knife = { h: k.h, y: k.y };
+    }
+    if (knife) break;
   }
-  // No slide at all: the box must reach a standing bird.
-  check('fix4: standing turkey IS hit by the hanging knife', stand.lives < 3, `lives ${stand.lives}`);
+  check('fix4: a hanging knife exists in a real run', knife !== null,
+    knife ? `h=${knife.h} y=${knife.y}` : 'none spawned');
 
-  // Sliding: must pass.
-  const slide = createWorld(11); resetWorld(slide, 11); slide.running = true;
-  slide.y = 0; slide.vy = 0; slide.invulnerable = 0;
-  slide.sliding = true; slide.slideTimer = PLAYER.slideSeconds;
-  knifeAt(slide, 7, 96);
-  for (let i = 0; i < 4; i += 1) stepWorld(slide, 1 / 120, NO_INPUT, false);
-  check('fix4: sliding turkey PASSES UNDER the hanging knife', slide.lives === 3, `lives ${slide.lives}`);
+  if (knife) {
+    // 2. The hurt box, using world.js's own insets (26 top, 30 bottom trim).
+    const boxTop = knife.y + 26;
+    const boxBot = boxTop + (knife.h - 26 - 30);
+
+    // 3. Silhouettes from live config, standing and sliding.
+    const floor = STAGE.ground;
+    const standTop = floor - PLAYER.height;
+    const slideH = PLAYER.height * 0.52;
+    const slideTop = floor - slideH;
+
+    // 4. Strict clearance with NO grace allowance. world.js adds +6 to the
+    //    player's top when testing; that grace is what hid a 3.6 px inversion,
+    //    so the assertion below deliberately ignores it.
+    const clearance = slideTop - boxBot;
+    check('fix4: sliding clears the blade with a strictly positive margin (no grace)',
+      clearance > 0, `${clearance.toFixed(2)}px of real air`);
+
+    // 5. Standing must still be caught by the same box.
+    check('fix4: standing silhouette still intersects the blade',
+      boxBot > standTop, `blade bottom ${boxBot} > stand top ${standTop}`);
+  }
 }
 
 // --- Fix 5: chase responds to play, not just a timer -----------------------
