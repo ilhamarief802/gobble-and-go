@@ -76,6 +76,8 @@ export function drawFarmer(ctx, x, y, pose) {
     anger: 0.5,
     shout: 0,
     dim: 0,
+    /** 0..1: how hard a Gobble Shockwave is still knocking him about. */
+    stagger: 0,
     ...pose,
   };
   const tint = (c) => (p.dim > 0 ? mix(c, '#1b120c', p.dim) : c);
@@ -84,6 +86,9 @@ export function drawFarmer(ctx, x, y, pose) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(p.scale, p.scale);
+  // The shockwave rocks him: he leans back off his heels. Applied to the whole
+  // figure about the feet, so nothing detaches from the ground.
+  if (p.stagger > 0) ctx.rotate(-0.30 * p.stagger * Math.sin(p.t * 22) * 0.5 - 0.16 * p.stagger);
 
   // Legs: a wide running stride with a heavy boot heel-strike.
   for (const side of [-1, 1]) {
@@ -144,14 +149,17 @@ export function drawFarmer(ctx, x, y, pose) {
   ctx.lineTo(8, -62);
   ctx.stroke();
 
-  // The arm holding the pitchfork, thrust forward when he lunges.
+  // The arm holding the pitchfork, thrust forward when he lunges. When he is
+  // reeling from a shockwave the arm is thrown UP and back instead, which is the
+  // pose that actually reads as "knocked about" rather than "still attacking".
   ctx.strokeStyle = tint(F.shirt);
   ctx.lineWidth = 12;
   ctx.lineCap = 'round';
-  const elbowX = 26 - p.lunge * 8;
-  const elbowY = -88 + p.lunge * 6;
-  const handX = 48 - p.lunge * 16;
-  const handY = -76 - p.lunge * 12 + Math.sin(s * 2) * 4;
+  const st = p.stagger;
+  const elbowX = (26 - p.lunge * 8) * (1 - st) + (6 + Math.sin(p.t * 19) * 5) * st;
+  const elbowY = (-88 + p.lunge * 6) * (1 - st) + (-112 + Math.cos(p.t * 17) * 4) * st;
+  const handX = (48 - p.lunge * 16) * (1 - st) + (14 + Math.sin(p.t * 21) * 7) * st;
+  const handY = (-76 - p.lunge * 12 + Math.sin(s * 2) * 4) * (1 - st) + (-146 + Math.cos(p.t * 23) * 6) * st;
   ctx.beginPath();
   ctx.moveTo(14, -96);
   ctx.lineTo(elbowX, elbowY);

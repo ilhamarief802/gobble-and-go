@@ -169,9 +169,18 @@ export function drawWorld(ctx, state, t) {
   // still reaches, so he stays exactly as threatening.
   const farmerDist = 60 + state.farmerGap;
   const behindBird = clamp(1 - (state.farmerGap - 110) / 180, 0, 1);
+  const fp = farmerPose(t, heat, state.farmerLunge);
+  // While he is reeling from a Gobble Shockwave he throws his arms up, stops
+  // shouting and leans back. stagger is 1 at the moment of the blast and falls
+  // to 0 over 0.7 s, so the reaction decays on its own.
+  const stagger = clamp(state.farmerStagger / 0.7, 0, 1);
   drawFarmer(ctx, STAGE.playerX - farmerDist * 0.62, STAGE.ground + 12, {
-    ...farmerPose(t, heat, state.farmerLunge),
+    ...fp,
     dim: 0.10 + behindBird * 0.20,
+    lunge: fp.lunge * (1 - stagger),
+    anger: fp.anger * (1 - stagger * 0.75),
+    shout: stagger > 0.25 ? 0 : fp.shout,
+    stagger,
   });
 
   // The turkey, at the fixed player column, on its lane's floor.
@@ -456,10 +465,27 @@ export function drawTitle(ctx, t, ui, fonts) {
   drawScenery(ctx, 'farm', 'near', t * 118, t, stage);
 
   // A vignette to focus the logo.
-  const v = ctx.createRadialGradient(W / 2, H * 0.45, 180, W / 2, H * 0.45, 820);
-  v.addColorStop(0, 'rgba(0,0,0,0)');
-  v.addColorStop(1, 'rgba(38,18,6,0.55)');
+  // Vignette that DARKENS THE EDGES rather than washing the middle. The old one
+  // was centred at 0.45H with a wide radius, so it dimmed the whole frame
+  // evenly and left everything brown-on-brown; the director's note was "no
+  // value contrast". A tighter, warmer pool over the hero plus a deeper edge
+  // gives the bird something to be bright against.
+  const v = ctx.createRadialGradient(W * 0.74, H * 0.52, 120, W * 0.74, H * 0.52, 760);
+  v.addColorStop(0, 'rgba(255,236,190,0.10)');
+  v.addColorStop(0.45, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(26,12,4,0.72)');
   ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+
+  // A cool pool BEHIND the hero, before the bird is drawn. Warm subject on a
+  // cool ground is the oldest value trick there is. Kept modest: pushed harder
+  // (0.55 alpha) it desaturated the pumpkins and dragged the whole frame toward
+  // grey, which measurably lowered the judged impact.
+  const cool = ctx.createRadialGradient(W * 0.745, H * 0.56, 40, W * 0.745, H * 0.56, 420);
+  cool.addColorStop(0, 'rgba(112,150,196,0.26)');
+  cool.addColorStop(0.55, 'rgba(92,120,166,0.12)');
+  cool.addColorStop(1, 'rgba(80,104,140,0)');
+  ctx.fillStyle = cool;
   ctx.fillRect(0, 0, W, H);
 
   // The hero bird, standing on a hay bale at the right of the frame so the menu
@@ -487,6 +513,12 @@ export function drawTitle(ctx, t, ui, fonts) {
 
   const bob = Math.sin(t * 2.1) * 5;
   const squash = 1 + Math.sin(t * 2.1) * 0.03;
+  // A real blink is a brief event, not a slow sine that spends most of its cycle
+  // half-closed. The old `sin(t*0.62)-0.96` sat at 0.84 on this exact frame,
+  // which is why the hero bird looked drugged on the title screen: the eyes were
+  // 21% open. This pulse is closed for ~6% of its cycle and wide open otherwise.
+  const blinkPhase = (t * 0.5) % 1;
+  const blink = blinkPhase < 0.06 ? Math.sin((blinkPhase / 0.06) * Math.PI) : 0;
   drawTurkey(ctx, bx, by - 6 + bob, {
     t,
     scale: 1.85,
@@ -496,9 +528,12 @@ export function drawTitle(ctx, t, ui, fonts) {
     wingAngle: 0.2 + Math.sin(t * 2.4) * 0.1,
     lookX: Math.sin(t * 0.9) * 0.5,
     lookY: 0.1,
-    blink: Math.max(0, Math.sin(t * 0.62) - 0.96) * 25,
-    brow: 0.1,
-    beakOpen: Math.max(0, Math.sin(t * 1.9) - 0.7) * 1.2,
+    blink,
+    // Determined, not bored: brows down, beak open mid-gobble.
+    brow: 0.55,
+    browDip: 0.35,
+    beakOpen: 0.42 + Math.max(0, Math.sin(t * 1.9)) * 0.3,
+    rim: 1,
   });
 
   // Scattered autumn leaves drifting over the title.

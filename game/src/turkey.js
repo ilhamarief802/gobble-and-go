@@ -475,6 +475,8 @@ export function drawTurkey(ctx, x, y, pose) {
     legSwing: [0, 0],
     legLift: [0, 0],
     scarf: false,
+    /** Rim-light strength, 0 = none. The title screen turns it up. */
+    rim: 0,
     scale: 1,
     dim: 0,
     glow: 0,
@@ -547,6 +549,34 @@ export function drawTurkey(ctx, x, y, pose) {
   neckRuff(ctx, tint, p.t);
   if (p.scarf) bandana(ctx, p, tint);
   head(ctx, p, p.t, tint);
+
+  // --- Rim light ---------------------------------------------------------
+  // A cool highlight along the top-left of the whole silhouette. This is the
+  // one change that stops the bird reading as "brown on brown": it gives the
+  // character a lit edge against a warm background, the way a painted still
+  // would. Drawn by re-stroking the silhouette shapes with a light stroke and
+  // clipping to the top-left, so no stray line appears inside the body.
+  if (p.rim !== 0) {
+    const rimA = p.rim > 0 ? p.rim : 0.5;
+    // Stroked just OUTSIDE the body ellipse, not clipped inside it: a stroke
+    // that straddles the silhouette edge is what reads as a lit rim. Clipping to
+    // the body hid the outer half of the stroke and left an invisible edge.
+    ctx.save();
+    ctx.strokeStyle = alpha('#ffe4b0', 0.85 * rimA);
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -40, 33.5, 39.5, -0.08, Math.PI * 0.78, Math.PI * 1.86);
+    ctx.stroke();
+    // A second, cooler pass right on the edge, so the rim reads as light rather
+    // than as an outline.
+    ctx.strokeStyle = alpha('#fff6e2', 0.5 * rimA);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, -40, 33.5, 39.5, -0.08, Math.PI * 0.82, Math.PI * 1.8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 

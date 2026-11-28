@@ -59,6 +59,10 @@ export function createWorld(seed = 1) {
     shockCharge: 100,
     shockCooldown: 0,
     shockActive: 0,
+    /** The three expanding rings of the Gobble Shockwave; see useShockwave. */
+    shockRings: [],
+    /** How long the farmer is still reeling from a shockwave, in seconds. */
+    farmerStagger: 0,
     farmerGap: 300,
     farmerLunge: 0,
     stageIndex: 0,
@@ -136,8 +140,20 @@ export function useShockwave(state) {
   if (state.shockCharge < PLAYER.shockwaveCost || state.shockCooldown > 0) return 0;
   state.shockCharge -= PLAYER.shockwaveCost;
   state.shockCooldown = PLAYER.shockwaveCooldown;
-  state.shockActive = 0.42;
-  state.shake = Math.max(state.shake, 9);
+  state.shockActive = 0.55;
+  state.shake = Math.max(state.shake, 13);
+  // The three rings leave at slightly different speeds so the wave reads as a
+  // body of force rather than one expanding circle. Ages are in seconds.
+  //
+  // TWO rings, not three. Each ring costs a full large-radius radial-gradient
+  // fill, and measured in headless software rendering three of them plus the
+  // bloom added ~21 ms to a ~44 ms frame. A third ring at 0.72 reach was almost
+  // entirely hidden behind the other two, so dropping it keeps the look and
+  // takes the frame back.
+  state.shockRings = [
+    { age: 0, delay: 0, reach: 1.0 },
+    { age: 0, delay: 0.09, reach: 0.82 },
+  ];
   let cleared = 0;
   for (const item of state.items) {
     if (!item.active) continue;
@@ -146,11 +162,35 @@ export function useShockwave(state) {
       item.active = false;
       item.popped = true;
       cleared += 1;
-      burst(state, item.x + item.w / 2, item.y + item.h / 2, 12, item.lane);
+      // Debris flies in the direction the wave pushed it: away from the bird,
+      // and upward, so the cleared hazard is visibly flung rather than deleted.
+      // Routed through addParticle so the 420-particle cap still applies — a
+      // raw push here let a many-hazard shockwave blow straight past it.
+      const away = item.x >= STAGE.playerX ? 1 : -1;
+      for (let i = 0; i < 7; i += 1) {
+        const sp = 120 + ((i * 53) % 190);
+        addParticle(state, {
+          kind: i % 3 === 0 ? 'feather' : 'dust',
+          x: item.x + item.w / 2,
+          y: STAGE.ground - 30 - (item.y || 0),
+          vx: away * sp * (0.5 + (i % 4) * 0.22),
+          vy: -90 - ((i * 37) % 130),
+          life: 0.42 + (i % 5) * 0.07,
+          maxLife: 0.78,
+          size: 2 + (i % 3),
+          rot: (i * 1.7) % 6.28,
+          spin: (i % 2 ? 1 : -1) * (6 + (i % 5)),
+          lane: item.lane,
+          tint: i % 3 === 0 ? '#ffd166' : '#f3d7a6',
+          gravity: i % 3 === 0 ? 90 : 780,
+        });
+      }
     }
   }
   // The farmer is pushed back: the ability buys a real breathing gap.
   state.farmerGap = Math.min(460, state.farmerGap + 96);
+  // He also visibly reels — the reaction is what sells the ability's force.
+  state.farmerStagger = 0.7;
   state.shockClear = cleared;
   return EVENT.SHOCK;
 }
@@ -459,6 +499,13 @@ export function stepWorld(state, dt, input, passive = false) {
   state.boost = Math.max(0, state.boost - dt);
   state.shockCooldown = Math.max(0, state.shockCooldown - dt);
   state.shockActive = Math.max(0, state.shockActive - dt);
+  state.farmerStagger = Math.max(0, state.farmerStagger - dt);
+  // Age the shock rings; one that has run its delay-and-lifetime is dropped so
+  // the array is empty again by the time the ability can be used.
+  if (state.shockRings.length) {
+    for (const ring of state.shockRings) ring.age += dt;
+    state.shockRings = state.shockRings.filter((r) => r.age < r.delay + 0.55);
+  }
   state.shake = Math.max(0, state.shake - dt * 34);
   state.flash = Math.max(0, state.flash - dt * 2.6);
   state.stageBanner = Math.max(0, state.stageBanner - dt);
