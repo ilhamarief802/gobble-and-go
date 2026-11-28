@@ -344,19 +344,20 @@ function spawnCourse(state) {
     case 2: {
       // A high knife: slide under it. The blade hangs at head height.
       const lane = rng.pick(lanePool);
-      // The blade is 96 tall and lifted 7, so its hurt box runs 489 -> 529.
-      // At floor level it ran 526 -> 566 against a sliding bird at 525 -> 566:
-      // a solid wall with no duckable gap, so "slide under the knife" could
-      // never work. At 489 -> 529 a standing bird (488 -> 566) still takes the
-      // hit while a sliding one (525 -> 566) passes cleanly under it.
-      push('knife', lane, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 7 });
+      // The blade is 96 tall and lifted 20, so its hurt box runs 476 -> 516.
+      // Hanging at the old 96/7 it ran 489 -> 529, which sits 3.6 px BELOW the
+      // sliding silhouette (525.4) — sliding only cleared it because the
+      // collision test grants a 6 px grace, so the mechanic survived on a
+      // margin nothing documented. At 476 -> 516 there is 9.4 px of real air
+      // above a sliding bird, while standing (488 -> 566) still takes the hit.
+      push('knife', lane, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 20 });
       break;
     }
     case 3: {
       // A knife over one lane and a barrel in another: pick either answer.
       const a = rng.pick(lanePool);
       const b = lanePool[(lanePool.indexOf(a) + 1) % lanePool.length];
-      push('knife', a, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 7 });
+      push('knife', a, HAZARD.knife.w, 96, { hanging: true, slideOnly: true, lift: 20 });
       push('barrel', b, HAZARD.barrel.w, HAZARD.barrel.h, { knockable: true });
       break;
     }
