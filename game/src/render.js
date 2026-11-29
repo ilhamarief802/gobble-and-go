@@ -843,6 +843,21 @@ export function drawPause(ctx, t, ui, fonts, state) {
 }
 
 /**
+ * The escaped-run rank. Thresholds are a MODEL of the scoring formula, not
+ * human statistics: computed with finalScore() over escaped runs spanning
+ * corn 20-80, best combo 10-50 and 1-3 lives, which yields ~1095 to ~2765 with
+ * a median near 1955. Tiers are spread across that range so a typical win lands
+ * mid-table and the top title requires a strong run.
+ */
+export function gobbleRank(score) {
+  if (score >= 2600) return { title: 'LEGENDARY ESCAPE', tint: '#fff3c4' };
+  if (score >= 2200) return { title: 'GOLDEN GOBBLER', tint: '#ffd166' };
+  if (score >= 1750) return { title: 'COMBO KING', tint: '#ffb057' };
+  if (score >= 1350) return { title: 'CORN COLLECTOR', tint: '#e8a35c' };
+  return { title: 'SURVIVOR', tint: '#c98d5a' };
+}
+
+/**
  * The end screen: escaped or caught, each with its own staged reaction.
  *
  * Layout is a strict three-band grid so nothing can ever overlap:
@@ -914,6 +929,33 @@ export function drawEnd(ctx, t, ui, fonts, state, elapsed) {
     titleY + 62,
   );
   ctx.restore();
+
+  // --- Band 1b: the rank, on an escaped run only ---------------------------
+  // Thresholds are a MODEL, not human statistics: no human runs have been
+  // recorded. They come from computing finalScore() on escaped runs across the
+  // plausible corn (20-80), best-combo (10-50) and lives (1-3) ranges the real
+  // scoring formula allows, which spans ~1095 to ~2765 with a median near 1955.
+  // The tiers are placed on that spread, so most wins land mid-table and the
+  // top title needs a genuinely strong run.
+  //
+  // Centred over the HERO at x = W*0.285, not over the frame. Centred on W/2 it
+  // ran to x=766 and the results card begins at x=794 — only 28 px of margin —
+  // and at titleY+130 it also crossed the card's top edge at y=216. Over the
+  // hero it is clear of the card on both axes.
+  if (escaped) {
+    const rankIn = easeOutCubic(clamp((k - 0.24) / 0.5, 0, 1));
+    const score = finalScore(state);
+    const { title, tint } = gobbleRank(score);
+    const rankX = W * 0.285;
+    ctx.save();
+    ctx.globalAlpha = rankIn;
+    ctx.font = `800 14px ${fonts}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = alpha(COLORS.creamDim, 0.55);
+    ctx.fillText('RANK', rankX, titleY + 104);
+    plateText(ctx, title, rankX, titleY + 132, 26, '800', tint, 'rgba(28,10,4,0.9)');
+    ctx.restore();
+  }
 
   // --- Band 2, left: the turkey as the hero ---------------------------------
   // Sits in the left third, inside a clear oval of light, well away from the
